@@ -4,6 +4,7 @@ import asyncio
 from collections import namedtuple
 from enum import Enum
 import logging
+import time
 from typing import Dict, NamedTuple, Optional
 import uuid
 
@@ -119,6 +120,7 @@ class MrpProtocol(MessageDispatcher[int, protobuf.ProtocolMessage]):
         self._heartbeat_task: Optional[asyncio.Task] = None
         self._outstanding: Dict[str, OutstandingMessage] = {}
         self._state: ProtocolState = ProtocolState.NOT_CONNECTED
+        self._last_message_received: Optional[float] = None
 
     async def start(self, skip_initial_messages: bool = False) -> None:
         """Connect to device and listen to incoming messages."""
@@ -126,6 +128,9 @@ class MrpProtocol(MessageDispatcher[int, protobuf.ProtocolMessage]):
             raise exceptions.InvalidStateError(self._state.name)
 
         self._state = ProtocolState.CONNECTING
+        # A protocol object can be started more than once in the proxy, so the
+        # age reported by stop() must belong to this connection only.
+        self._last_message_received = None
 
         try:
             await self.connection.connect()
@@ -173,10 +178,30 @@ class MrpProtocol(MessageDispatcher[int, protobuf.ProtocolMessage]):
 
     def stop(self) -> None:
         """Disconnect from device."""
+        if self._state is ProtocolState.STOPPED:
+            # There is more than one way here: MrpConnection.connection_lost
+            # calls stop() on the listener, and closing the protocol calls it
+            # again. Reporting the age twice would print "0 seconds" right
+            # after the real value, which is exactly the answer that makes a
+            # session that went deaf look healthy.
+            return
+
         if self._outstanding:
             _LOGGER.warning(
                 "There were %d outstanding requests", len(self._outstanding)
             )
+
+        # Logging how long ago the last message arrived makes it possible to
+        # tell a connection that stopped delivering updates (e.g. a tunneled
+        # connection that went silent while still appearing to be up) from one
+        # that was just closed, which is otherwise not visible anywhere.
+        if self._last_message_received is not None:
+            _LOGGER.debug(
+                "Last message received from device %.0f seconds before closing",
+                time.monotonic() - self._last_message_received,
+            )
+        else:
+            _LOGGER.debug("Closing connection without having received any message")
 
         if self._heartbeat_task is not None:
             self._heartbeat_task.cancel()
@@ -282,6 +307,8 @@ class MrpProtocol(MessageDispatcher[int, protobuf.ProtocolMessage]):
 
     def message_received(self, message: protobuf.ProtocolMessage, _) -> None:
         """Message was received from device."""
+        self._last_message_received = time.monotonic()
+
         # If the message identifier is outstanding, then someone is
         # waiting for the response so we save it here
         identifier = message.identifier or "type_" + str(message.type)
