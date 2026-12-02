@@ -196,6 +196,9 @@ class DeviceModel(Enum):
     AppleTVGen1 = 13
     """Device model is first generation Apple TV."""
 
+    HomePodMiniGen2 = 14
+    """Device model is HomePod Mini (second generation)."""
+
 
 class InputAction(Enum):
     """Type of input when pressing a button."""
