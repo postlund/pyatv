@@ -78,4 +78,5 @@ def model_str(device_model: DeviceModel) -> str:
         DeviceModel.Music: "Music/iTunes",
         DeviceModel.AppleTV4KGen3: "Apple TV 4K (gen 3)",
         DeviceModel.HomePodGen2: "HomePod (gen 2)",
+        DeviceModel.HomePodMiniGen2: "HomePod Mini (gen 2)",
     }.get(device_model, "Unknown")
