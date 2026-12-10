@@ -641,3 +641,17 @@ async def test_stream_volume_set_after_stream_start(
 
     assert math.isclose(raop_client.audio.volume, volume)
     assert math.isclose(dbfs_to_pct(raop_state.volume), volume)
+
+
+@pytest.mark.parametrize("raop_properties", [{"et": "0", "md": "0"}])
+@pytest.mark.parametrize("volume", [9, 0])
+async def test_stream_volume_resent_after_stream_start(
+    raop_client, raop_state, raop_usecase, volume
+):
+    raop_usecase.ignore_volume_prior_to_streaming(True)
+
+    await raop_client.audio.set_volume(volume)
+    await raop_client.stream.stream_file(data_path("audio_1_packet_metadata.wav"))
+
+    assert math.isclose(raop_client.audio.volume, volume)
+    assert math.isclose(dbfs_to_pct(raop_state.volume), volume)
