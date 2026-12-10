@@ -49,7 +49,7 @@ class AirPlayPlayer:
             while retry < PLAY_RETRIES:
                 _LOGGER.debug("Starting to play %s", url)
 
-                resp = await self.stream_protocol.play_url(server.port, url, position)
+                resp = await self.stream_protocol.play_url(server, url, position)
 
                 # Sometimes AirPlay fails with "Internal Server Error", we
                 # apply a "lets try again"-approach to that

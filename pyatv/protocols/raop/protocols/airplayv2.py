@@ -11,7 +11,7 @@ from pyatv.auth.hap_channel import setup_channel
 from pyatv.auth.hap_pairing import PairVerifyProcedure
 from pyatv.protocols.airplay.auth import verify_connection
 from pyatv.protocols.airplay.channels import EventChannel
-from pyatv.protocols.raop.protocols import StreamContext, StreamProtocol
+from pyatv.protocols.raop.protocols import StreamContext, StreamProtocol, TimingServer
 from pyatv.support.chacha20 import Chacha20Cipher, Chacha20Cipher8byteNonce
 from pyatv.support.http import decode_bplist_from_body
 from pyatv.support.rtsp import RtspSession
@@ -48,7 +48,7 @@ class AirPlayV2(StreamProtocol):
 
         self.uuid = str(uuid4())
 
-    async def _setup_base(self, timing_server_port: int) -> None:
+    async def _setup_base(self, timing_server: TimingServer) -> None:
         self._verifier = await verify_connection(
             self.context.credentials, self.rtsp.connection
         )
@@ -57,7 +57,7 @@ class AirPlayV2(StreamProtocol):
             body={
                 "deviceID": "AA:BB:CC:DD:EE:FF",
                 "sessionUUID": str(uuid4()).upper(),
-                "timingPort": timing_server_port,
+                "timingPort": timing_server.port,
                 "timingProtocol": "NTP",
                 "isMultiSelectAirPlay": True,
                 "groupContainsGroupLeader": False,
@@ -74,6 +74,18 @@ class AirPlayV2(StreamProtocol):
         )
         resp = decode_bplist_from_body(setup_resp)
         _LOGGER.debug("Setup response body: %s", resp)
+
+        # The receiver sends timing requests to our timing server and may refuse to
+        # set up the audio stream (400 Bad Request) if they do not get through. A
+        # stateful firewall or NAT between sender and receiver (e.g. receiver on a
+        # separate VLAN or sender in a container) drops them as unsolicited traffic,
+        # so send one timing request to the receiver first. That makes its requests
+        # look like replies.
+        timing_port = resp.get("timingPort")
+        if isinstance(timing_port, int) and 0 < timing_port <= 0xFFFF:
+            timing_server.send_timing_request(
+                (self.rtsp.connection.remote_ip, timing_port)
+            )
 
         event_port = resp.get("eventPort", 0)
 
@@ -104,9 +116,11 @@ class AirPlayV2(StreamProtocol):
 
         self.event_channel = transport
 
-    async def setup(self, timing_server_port: int, control_client_port: int) -> None:
+    async def setup(
+        self, timing_server: TimingServer, control_client_port: int
+    ) -> None:
         """To setup connection prior to starting to stream."""
-        await self._setup_base(timing_server_port)
+        await self._setup_base(timing_server)
         await self.setup_audio_stream(control_client_port)
 
     async def setup_audio_stream(self, control_client_port: int) -> None:
@@ -207,9 +221,11 @@ class AirPlayV2(StreamProtocol):
 
         return self.context.rtpseq, packet
 
-    async def play_url(self, timing_server_port: int, url: str, position: float = 0.0):
+    async def play_url(
+        self, timing_server: TimingServer, url: str, position: float = 0.0
+    ):
         """Play media from a URL."""
-        await self._setup_base(timing_server_port)
+        await self._setup_base(timing_server)
         await self.start_feedback()
         await self.rtsp.record()
 

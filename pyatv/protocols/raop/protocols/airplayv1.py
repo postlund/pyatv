@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from pyatv import exceptions
 from pyatv.protocols.airplay.auth import pair_verify
-from pyatv.protocols.raop.protocols import StreamContext, StreamProtocol
+from pyatv.protocols.raop.protocols import StreamContext, StreamProtocol, TimingServer
 from pyatv.support.rtsp import RtspSession
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,7 +44,9 @@ class AirPlayV1(StreamProtocol):
         self.rtsp = rtsp
         self._keep_alive_task: Optional[asyncio.Future] = None
 
-    async def setup(self, timing_server_port: int, control_client_port: int) -> None:
+    async def setup(
+        self, timing_server: TimingServer, control_client_port: int
+    ) -> None:
         """To setup connection prior to starting to stream."""
         verifier = pair_verify(self.context.credentials, self.rtsp.connection)
         await verifier.verify_credentials()
@@ -61,7 +63,7 @@ class AirPlayV1(StreamProtocol):
                 "Transport": (
                     "RTP/AVP/UDP;unicast;interleaved=0-1;mode=record;"
                     f"control_port={control_client_port};"
-                    f"timing_port={timing_server_port}"
+                    f"timing_port={timing_server.port}"
                 )
             }
         )
@@ -116,7 +118,9 @@ class AirPlayV1(StreamProtocol):
         transport.sendto(packet)
         return self.context.rtpseq, packet
 
-    async def play_url(self, timing_server_port: int, url: str, position: float = 0.0):
+    async def play_url(
+        self, timing_server: TimingServer, url: str, position: float = 0.0
+    ):
         """Play media from a URL."""
         verifier = pair_verify(self.context.credentials, self.rtsp.connection)
         await verifier.verify_credentials()
