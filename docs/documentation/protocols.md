@@ -1321,6 +1321,13 @@ Sender requests initialization of a (Airplay v1) session (but does not start it)
 | control | sync and retransmission of lost frames
 | timing  | sync of common master clock
 
+The receiver sends timing requests to the timing port of the sender, i.e. that traffic
+is initiated by the receiver. An AirPlay 2 receiver using NTP timing may refuse the
+stream SETUP (e.g. with `400 Bad Request`) when these requests do not get through. For
+AirPlay 2, pyatv therefore sends one timing request to the timing port returned by the
+receiver in the session SETUP (`timingPort`) before setting up the stream, so that a
+stateful firewall or NAT between sender and receiver lets the receiver's requests through.
+
 **Sender -> Receiver:**
 ```raw
 SETUP rtsp://10.0.10.254/1085946124 RTSP/1.0

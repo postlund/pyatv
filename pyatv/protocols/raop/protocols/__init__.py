@@ -13,6 +13,9 @@ from pyatv.support.rtsp import FRAMES_PER_PACKET
 
 _LOGGER = logging.getLogger(__name__)
 
+TIMING_REQUEST = 0x52
+TIMING_RESPONSE = 0x53
+
 
 class StreamContext:
     """Data used for one RAOP session."""
@@ -77,7 +80,9 @@ class StreamProtocol(ABC):
     """Base interface for a streaming protocol."""
 
     @abstractmethod
-    async def setup(self, timing_server_port: int, control_client_port: int) -> None:
+    async def setup(
+        self, timing_server: "TimingServer", control_client_port: int
+    ) -> None:
         """To setup connection prior to starting to stream."""
 
     @abstractmethod
@@ -95,7 +100,9 @@ class StreamProtocol(ABC):
         """Send audio packet to receiver."""
 
     @abstractmethod
-    async def play_url(self, timing_server_port: int, url: str, position: float = 0.0):
+    async def play_url(
+        self, timing_server: "TimingServer", url: str, position: float = 0.0
+    ):
         """Play media from a URL."""
 
 
@@ -121,13 +128,44 @@ class TimingServer(asyncio.Protocol):
         """Handle that connection succeeded."""
         self.transport = transport
 
+    def send_timing_request(self, address: Tuple[str, int]) -> None:
+        """Send a timing request to a receiver.
+
+        The response (if any) is not used. Sending a packet from this server to the
+        receiver's timing port lets a stateful firewall or NAT between the two treat
+        the timing requests the receiver sends back to this server as replies, so
+        they are not dropped.
+        """
+        if self.transport is None:
+            return
+
+        sendtime_sec, sendtime_frac = timing.ntp2parts(timing.ntp_now())
+        req = TimingPacket.encode(
+            0x80,
+            TIMING_REQUEST | 0x80,
+            7,
+            0,
+            0,
+            0,
+            0,
+            0,
+            sendtime_sec,
+            sendtime_frac,
+        )
+        _LOGGER.debug("Sending timing request to %s:%d", *address)
+        self.transport.sendto(req, address)
+
     def datagram_received(self, data, addr):
         """Handle incoming timing requests."""
         req = TimingPacket.decode(data)
+        if req.type & 0x7F == TIMING_RESPONSE:
+            # Response to a request sent by send_timing_request, nothing to do
+            return
+
         recvtime_sec, recvtime_frac = timing.ntp2parts(timing.ntp_now())
         resp = TimingPacket.encode(
             req.proto,
-            0x53 | 0x80,
+            TIMING_RESPONSE | 0x80,
             7,
             0,
             req.sendtime_sec,

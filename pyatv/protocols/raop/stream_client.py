@@ -335,7 +335,7 @@ class StreamClient:
             await self.rtsp.auth_setup()
 
         # Set up the streaming session
-        await self._protocol.setup(self.timing_server.port, self.control_client.port)
+        await self._protocol.setup(self.timing_server, self.control_client.port)
 
     def _update_output_properties(self, properties: Mapping[str, str]) -> None:
         (
