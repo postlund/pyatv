@@ -63,6 +63,14 @@ class RaopServiceFlags(IntFlag):
     a stream. This flag mimcs that behavior.
     """
 
+    IGNORE_VOLUME_PRIOR_TO_STREAMING = auto()
+    """Accept but ignore volume set prior to starting a stream.
+
+    Some devices (seen on a LinkPlay based speaker) answer OK to a volume set before
+    a stream has started, but only apply it to the next session. This flag mimics
+    that behavior.
+    """
+
 
 def requires_auth(method):
     @wraps(method)
@@ -465,6 +473,13 @@ class FakeRaopService(HttpSimpleRouter):
                     {"CSeq": request.headers["CSeq"]},
                     b"",
                 )
+            elif (
+                self.state.is_supported(
+                    RaopServiceFlags.IGNORE_VOLUME_PRIOR_TO_STREAMING
+                )
+                and not self.state.streaming_started
+            ):
+                _LOGGER.debug("Ignoring volume set prior to streaming")
             else:
                 self.state.volume = float(request.body.split(" ", maxsplit=1)[1])
                 _LOGGER.debug("Changing volume to %f", self.state.volume)
@@ -612,4 +627,10 @@ class FakeRaopUseCases:
         """Enable or disable delayed set volume."""
         self.state.set_flag_state(
             RaopServiceFlags.DELAYED_SET_VOLUME, delayed_set_volume
+        )
+
+    def ignore_volume_prior_to_streaming(self, ignore: bool) -> None:
+        """Enable or disable ignoring volume set prior to streaming."""
+        self.state.set_flag_state(
+            RaopServiceFlags.IGNORE_VOLUME_PRIOR_TO_STREAMING, ignore
         )

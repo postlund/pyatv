@@ -447,7 +447,7 @@ class StreamClient:
                 }
             )
 
-            if volume:
+            if volume is not None:
                 await self.set_volume(pct_to_dbfs(volume))
 
             await self._stream_data(source, transport)

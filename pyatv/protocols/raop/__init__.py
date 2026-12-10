@@ -390,13 +390,16 @@ class RaopStream(Stream):
                     )
                 context.volume = initial_volume
             else:
-                # Try to set volume. If it fails, defer to setting it once
-                # streaming has started.
+                # Try to set volume. If it fails, it is set once streaming has started.
                 try:
                     await self.audio.set_volume(self.audio.volume)
                 except Exception as ex:
                     _LOGGER.debug("Failed to set volume (%s), delaying call", ex)
-                    volume = self.audio.volume
+
+                # Also send it again once streaming has started: some receivers
+                # accept a volume sent before RECORD but only apply it to the next
+                # session, so the stream would otherwise play at the previous level.
+                volume = self.audio.volume
 
             await client.send_audio(audio_file, file_metadata, volume=volume)
         finally:
