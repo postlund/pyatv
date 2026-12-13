@@ -627,10 +627,11 @@ class InternetSource(AudioSource):
 
     async def readframes(self, nframes: int) -> bytes:
         """Read number of frames and advance in stream."""
-        with suppress(StopIteration):
-            frames: Optional[array.array] = next(self.stream_generator)
-            if frames:
-                return _to_audio_samples(frames)
+        frames: Optional[array.array] = await self.loop.run_in_executor(
+            None, next, self.stream_generator, None
+        )
+        if frames:
+            return _to_audio_samples(frames)
         return AudioSource.NO_FRAMES
 
     async def get_metadata(self) -> MediaMetadata:
