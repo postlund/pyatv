@@ -149,8 +149,7 @@ The API follows pyatv closely but is adapted to TypeScript conventions:
 ## Project layout
 
 - `src/` – the library (same module structure as `pyatv/`), scripts in `src/scripts/`
-- `tests/` – the pyatv test suite ported to `bun test`, including fake devices for all
-  protocols in `tests/fake_device/`
+- `tests/` – core crypto and binary codec tests run with `bun test`
 - `protos/` and `scripts/gen_protobuf.ts` – MRP protobuf definitions and the code
   generator producing `src/protocols/mrp/protobuf/index.ts` (`bun run gen-protobuf`)
 
@@ -168,12 +167,8 @@ automatically via `prepublishOnly`.
 
 ## Testing
 
-All of pyatv's tests are ported (1250+ tests) and run in a few seconds. The three tests
-skipped in pyatv are also skipped here. `atvproxy`, which has no tests in pyatv, has
-end-to-end tests for its MRP and Companion proxies. Its AirPlay proxy is untested, since
-the fake AirPlay device only supports legacy (AirPlay 1) authentication.
-
-Set `PYATV_TEST_LOG=1` to print debug logs when running tests.
+The test suite focuses on core cryptographic primitives and binary protocol codecs (HAP
+TLV8, SRP, ChaCha20/Poly1305, OPACK, DMAP, MRP protobuf, and RAOP ALAC).
 
 ## License
 
