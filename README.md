@@ -162,8 +162,15 @@ bun run typecheck # type check with tsc
 bun run build     # compile to dist/ (JS + type declarations)
 ```
 
-`npm publish` (or `bun publish`) runs type checking, the test suite and the build
-automatically via `prepublishOnly`.
+### Releasing
+
+`master` only accepts changes through pull requests (from a branch or a fork), and the
+`Check` job (typecheck, tests, build) must pass before a PR can merge.
+
+To release, bump `version` in `package.json` in your PR (for example with
+`bun pm version patch --no-git-tag-version`). When the PR merges, CI publishes that
+version to npm with provenance and creates a matching `v<version>` GitHub release. If
+the version is already on npm, the publish step is skipped.
 
 ## Testing
 
