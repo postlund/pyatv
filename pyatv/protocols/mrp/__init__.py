@@ -209,15 +209,20 @@ def build_playing_instance(  # pylint: disable=too-many-locals
         """Position in the playing media (seconds)."""
         elapsed_timestamp = state.metadata_field("elapsedTimeTimestamp")
 
-        # If we don't have reference time, we can't do anything
-        if not elapsed_timestamp:
+        if not elapsed_timestamp or not math.isfinite(elapsed_timestamp):
             return None
 
-        elapsed_time: int = state.metadata_field("elapsedTime") or 0
-        diff = (
-            datetime.datetime.now() - _cocoa_to_timestamp(elapsed_timestamp)
-        ).total_seconds()
+        elapsed_time: float = state.metadata_field("elapsedTime") or 0.0
+        if not math.isfinite(elapsed_time):
+            return None
 
+        # Even finite timestamps can exceed the platform's datetime range.
+        try:
+            reference = _cocoa_to_timestamp(elapsed_timestamp)
+        except (OverflowError, OSError, ValueError):
+            return None
+
+        diff = (datetime.datetime.now() - reference).total_seconds()
         playback_rate = state.metadata_field("playbackRate") or 0.0
         if device_state() == DeviceState.Playing and not math.isclose(
             playback_rate, 0.0

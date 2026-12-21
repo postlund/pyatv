@@ -392,6 +392,35 @@ def metadata_fixture(
     yield MrpMetadata(protocol_mock, psm_mock, "test", session_manager)
 
 
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("elapsedTime", math.inf),
+        ("elapsedTime", -math.inf),
+        ("elapsedTime", math.nan),
+        ("elapsedTimeTimestamp", math.inf),
+        ("elapsedTimeTimestamp", -math.inf),
+        ("elapsedTimeTimestamp", math.nan),
+        ("elapsedTimeTimestamp", 1e30),
+        ("elapsedTimeTimestamp", -1e30),
+        ("elapsedTimeTimestamp", 1e12),
+    ],
+)
+async def test_invalid_position_preserves_metadata(
+    metadata, playing_metadata, field, value
+):
+    """Invalid timing fields should only make the position unknown."""
+    playing_metadata[field] = value
+    playing_metadata["title"] = "Example"
+    playing_metadata["duration"] = 120.0
+
+    playing = await metadata.playing()
+
+    assert playing.position is None
+    assert playing.title == "Example"
+    assert playing.total_time == 120
+
+
 async def test_metadata_position_calculation(metadata, playing_metadata, player_state):
     # See playing_metadata fixture for timing details
     with faketime("pyatv", NOW_TIME):
