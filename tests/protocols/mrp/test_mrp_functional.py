@@ -287,6 +287,14 @@ class MRPFunctionalTest(common_functional_tests.CommonFunctionalTests):
             self.assertEqual(playing.total_time, 100)
             self.assertEqual(playing.position, 1)
 
+    async def test_metadata_infinite_total_time(self):
+        self.usecase.video_playing(
+            paused=False, title="live", total_time=math.inf, position=0
+        )
+
+        playing = await self.playing(title="live")
+        self.assertIsNone(playing.total_time)
+
     async def test_item_id_hash(self):
         initial_hash = (await self.atv.metadata.playing()).hash
 
