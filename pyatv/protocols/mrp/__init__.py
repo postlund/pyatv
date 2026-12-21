@@ -201,7 +201,7 @@ def build_playing_instance(  # pylint: disable=too-many-locals
     def total_time() -> Optional[int]:
         """Total play time in seconds."""
         duration = state.metadata_field("duration")
-        if duration is None or math.isnan(duration):
+        if duration is None or not math.isfinite(duration):
             return None
         return int(duration)
 
