@@ -103,6 +103,7 @@ class FakeCompanionState:
         self.media_control_flags: int = MediaControlFlags.Volume
         self.interests: Set[str] = set()
         self.volume: float = INITIAL_VOLUME
+        self.report_volume: bool = True
         self.duration: float = INITIAL_DURATION
         self.rti_clients: List[FakeCompanionService] = []
         self._rti_focus_state: KeyboardFocusState = KeyboardFocusState.Focused
@@ -401,7 +402,9 @@ class FakeCompanionService(CompanionServerAuth, asyncio.Protocol):
             self.state.latest_button = HID_BUTTON_MAP[button_code]
 
             # Buttons that change volume
-            if button_code == HidCommand.VolumeUp:
+            if not self.state.report_volume:
+                pass  # An external receiver handles it, nothing is reported
+            elif button_code == HidCommand.VolumeUp:
                 self.volume_changed(self.state.volume + VOLUME_STEP)
             elif button_code == HidCommand.VolumeDown:
                 self.volume_changed(self.state.volume - VOLUME_STEP)
@@ -581,6 +584,10 @@ class FakeCompanionUseCases:
     def set_control_flags(self, flags: int) -> None:
         """Set media control flags."""
         self.state.media_control_flags = flags
+
+    def set_report_volume(self, report_volume: bool) -> None:
+        """Set if volume buttons result in a volume update."""
+        self.state.report_volume = report_volume
 
     def set_rti_focus_state(self, state: KeyboardFocusState) -> None:
         self.state.rti_focus_state = state
