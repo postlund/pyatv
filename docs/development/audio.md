@@ -39,4 +39,14 @@ await audio.volume_up()
 await audio.volume_down()
 ```
 
+Pressing the mute button is done with {% include api i="interface.Audio.mute" %}:
+
+```python
+await audio.mute()
+```
+
+The device does not report if audio is muted. Pressing the button again usually unmutes,
+but this depends on what controls the volume (e.g. a TV or a receiver). Some stay muted
+until the volume is changed.
+
 The audio API supports push updates via a listener, as described [here](../listeners#audio-updates).

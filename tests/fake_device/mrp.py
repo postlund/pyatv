@@ -39,6 +39,7 @@ _KEY_LOOKUP = {
     (1, 0x83): "wakeup",
     (12, 0xE9): "volumeup",
     (12, 0xEA): "volumedown",
+    (12, 0xE2): "mute",
 }  # Dict[Tuple(int, int), str]
 
 _COMMAND_LOOKUP = {

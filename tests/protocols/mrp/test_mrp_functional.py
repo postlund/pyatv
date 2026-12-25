@@ -722,6 +722,18 @@ class MRPFunctionalTest(common_functional_tests.CommonFunctionalTests):
         )
         await self._test_audio_volume_down_below_zero()
 
+    async def test_audio_mute(self):
+        self.assertFeatures(FeatureState.Unavailable, FeatureName.Mute)
+
+        self.usecase.change_volume_control(available=True)
+        await until(
+            lambda: self.atv.features.in_state(FeatureState.Available, FeatureName.Mute)
+        )
+
+        await self.atv.audio.mute()
+        await until(lambda: self.state.last_button_pressed == "mute")
+        self.assertEqual(self.state.last_button_action, InputAction.SingleTap)
+
     async def test_volume_clustered_devices(self):
         cluster_id = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
         self.usecase.set_cluster_id(cluster_id)

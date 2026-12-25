@@ -502,6 +502,11 @@ class FacadeAudio(Relayer, interface.Audio):
         """Press key volume down."""
         return await self.relay("volume_down")()
 
+    @shield.guard
+    async def mute(self) -> None:
+        """Press the mute button."""
+        return await self.relay("mute")()
+
     @property  # type: ignore
     @shield.guard
     def volume(self) -> float:
