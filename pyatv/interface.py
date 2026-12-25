@@ -1211,6 +1211,17 @@ class Audio(ABC, StateProducer):
         """
         raise exceptions.NotSupportedError()
 
+    @feature(69, "Mute", "Press mute button.")
+    async def mute(self) -> None:
+        """Press the mute button.
+
+        This is the same button as on the Siri Remote. The device does not report if
+        audio is muted or not, and what happens when the button is pressed again is up
+        to whatever controls the volume, e.g. a TV or a receiver. Most will unmute, but
+        some stay muted until the volume is changed.
+        """
+        raise exceptions.NotSupportedError()
+
     @property  # type: ignore
     @feature(59, "OutputDevices", "Current output devices.")
     def output_devices(self) -> List[OutputDevice]:

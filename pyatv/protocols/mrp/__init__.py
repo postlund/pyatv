@@ -92,6 +92,7 @@ _KEY_LOOKUP = {
     "wakeup": (1, 0x83),
     "volume_up": (12, 0xE9),
     "volume_down": (12, 0xEA),
+    "mute": (12, 0xE2),
     # 'mic': (12, 0x04),  # Siri
 }  # Dict[str, Tuple[int, int]]
 
@@ -910,6 +911,10 @@ class MrpAudio(Audio):
         elif self.is_volume_absolute:
             await self.set_volume(max(self.volume - 5, 0.0))
 
+    async def mute(self) -> None:
+        """Press the mute button."""
+        await _send_hid_key(self.protocol, "mute", InputAction.SingleTap, flush=False)
+
     async def _update_output_devices(self, message: protobuf.ProtocolMessage) -> None:
         inner = cast(protobuf.DeviceInfoMessage, protobuf.extract_inner(message))
         devices = []
@@ -1006,6 +1011,7 @@ class MrpFeatures(Features):
         if feature_name in [
             FeatureName.VolumeDown,
             FeatureName.VolumeUp,
+            FeatureName.Mute,
         ]:
             if self.audio.is_available:
                 return FeatureInfo(state=FeatureState.Available)
@@ -1154,6 +1160,7 @@ def create_with_connection(  # pylint: disable=too-many-locals
             FeatureName.Artwork,
             FeatureName.VolumeDown,
             FeatureName.VolumeUp,
+            FeatureName.Mute,
             FeatureName.SetVolume,
             FeatureName.Volume,
             FeatureName.App,

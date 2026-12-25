@@ -456,6 +456,9 @@ class FeatureName(Enum):
     ControlCenter = 68
     """Open the Control Center."""
 
+    Mute = 69
+    """Press mute button."""
+
 
 class TouchAction(Enum):
     """Touch action constants."""
