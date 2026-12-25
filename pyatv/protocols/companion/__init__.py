@@ -52,6 +52,9 @@ from pyatv.support.device_info import lookup_model
 
 _LOGGER = logging.getLogger(__name__)
 
+# Seconds to wait for a new volume to be reported after pressing a volume button
+VOLUME_UPDATE_TIMEOUT = 5.0
+
 # Observed values of rpfl (zeroconf):
 # 0x62792 -> All on the same network (Unsupported/Mandatory)
 # 0x627B6 -> Only devices in same home (Disabled)
@@ -434,6 +437,7 @@ class CompanionAudio(Audio):
         self.api.listen_to("_iMC", self._handle_control_flag_update)
         self.core = core
         self._volume_event: asyncio.Event = asyncio.Event()
+        self._volume_reported = True
         self._volume = 0.0
 
     async def _handle_control_flag_update(self, data: Mapping[str, Any]) -> None:
@@ -441,7 +445,10 @@ class CompanionAudio(Audio):
             _LOGGER.debug("Volume control changed, updating volume")
 
             resp = await self.api.mediacontrol_command(MediaControlCommand.GetVolume)
-            self._volume = resp["_c"]["_vol"] * 100.0
+            volume = resp["_c"]["_vol"] * 100.0
+            if volume != self._volume:
+                self._volume_reported = True
+            self._volume = volume
             _LOGGER.debug("Volume changed to %f", self._volume)
             self._volume_event.set()
         else:
@@ -474,17 +481,32 @@ class CompanionAudio(Audio):
 
     async def volume_up(self) -> None:
         """Increase volume by one step."""
-        self._volume_event.clear()
-        await self.api.hid_command(True, HidCommand.VolumeUp)
-        await self.api.hid_command(False, HidCommand.VolumeUp)
-        await asyncio.wait_for(self._volume_event.wait(), timeout=5.0)
+        await self._press_volume(HidCommand.VolumeUp)
 
     async def volume_down(self) -> None:
         """Decrease volume by one step."""
+        await self._press_volume(HidCommand.VolumeDown)
+
+    async def _press_volume(self, command: HidCommand) -> None:
+        """Press a volume button and wait for the new volume, if it is reported.
+
+        When a receiver or sound bar controls the volume (e.g. via HDMI-CEC), the
+        Apple TV acts on the button but never reports a new volume. That is not an
+        error, so stop waiting once a press has gone unreported. Waiting resumes as
+        soon as the device reports a volume that differs from the previous one.
+        """
         self._volume_event.clear()
-        await self.api.hid_command(True, HidCommand.VolumeDown)
-        await self.api.hid_command(False, HidCommand.VolumeDown)
-        await asyncio.wait_for(self._volume_event.wait(), timeout=5.0)
+        await self.api.hid_command(True, command)
+        await self.api.hid_command(False, command)
+        if not self._volume_reported:
+            return
+        try:
+            await asyncio.wait_for(
+                self._volume_event.wait(), timeout=VOLUME_UPDATE_TIMEOUT
+            )
+        except asyncio.TimeoutError:
+            _LOGGER.debug("No volume update after %s, will not wait again", command)
+            self._volume_reported = False
 
 
 class CompanionKeyboard(Keyboard):

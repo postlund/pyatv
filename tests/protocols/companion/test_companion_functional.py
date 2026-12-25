@@ -304,6 +304,34 @@ async def test_audio_volume_down(companion_client, companion_state):
     assert companion_state.latest_button == "volume_down"
 
 
+async def test_audio_volume_buttons_not_reported(
+    companion_client, companion_state, companion_usecase, monkeypatch
+):
+    await until(lambda: companion_client.audio.volume, INITIAL_VOLUME)
+    companion_usecase.set_report_volume(False)
+
+    # Let remaining volume updates from connecting arrive (asyncio.sleep is stubbed)
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(asyncio.Event().wait(), timeout=0.2)
+
+    # First press waits for an update that never comes, but does not fail
+    monkeypatch.setattr("pyatv.protocols.companion.VOLUME_UPDATE_TIMEOUT", 0.1)
+    await companion_client.audio.volume_up()
+    assert companion_state.latest_button == "volume_up"
+
+    # Following presses do not wait at all
+    monkeypatch.setattr("pyatv.protocols.companion.VOLUME_UPDATE_TIMEOUT", 60.0)
+    await asyncio.wait_for(companion_client.audio.volume_down(), timeout=2.0)
+    assert companion_state.latest_button == "volume_down"
+
+    # Waiting resumes once the device reports a new volume again
+    companion_usecase.set_report_volume(True)
+    await companion_client.audio.volume_up()
+    await until(lambda: companion_client.audio.volume == INITIAL_VOLUME + VOLUME_STEP)
+    await companion_client.audio.volume_up()
+    assert companion_client.audio.volume == INITIAL_VOLUME + 2 * VOLUME_STEP
+
+
 async def test_text_input_text_focus_state(companion_client, companion_usecase):
     state = companion_client.keyboard.text_focus_state
     assert state == KeyboardFocusState.Focused
