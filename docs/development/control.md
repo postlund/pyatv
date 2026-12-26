@@ -76,6 +76,16 @@ The transport authenticates its own encrypted AirPlay session, requests an auth
 ticket, negotiates the control-only and remote streams, and subscribes over
 binary-plist `/command` requests. It uses the event channel for protobuf replies
 and updates, sends periodic feedback, and tears down only its own control session.
+If control-only SETUP returns `skipRecord: true`, the relay honors that response.
+A rejected ticket request stops setup. Errors identify the failed stage so an
+`/auth-setup` rejection can be distinguished from remote stream SETUP. A WiiM
+Amp was reported to reject remote stream SETUP while idle and to accept it with
+an active sender. On a remote stream SETUP 400, the exception includes the
+discovered mDNS `flags` if available. The tested WiiM Amp advertised `0x4`
+while idle and `0x804` while streaming. The `0x800` bit is a diagnostic hint
+from that receiver, and discovery values may be stale. Relay setup never
+depends on this bit. To retest, scan again with AirPlay playback active and
+compare the advertised flags and the exact RTSP stage.
 Existing Media Remote message/state code is reused internally; no standalone MRP
 service or audio data socket is opened. No packet interception or sender keys are
 required.

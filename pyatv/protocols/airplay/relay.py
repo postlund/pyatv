@@ -36,6 +36,9 @@ from pyatv.support.rtsp import RtspSession
 
 _LOGGER = logging.getLogger(__name__)
 
+_REMOTE_STREAM_SETUP = "Remote stream SETUP (type=130, controlType=1)"
+_REPORTED_WIIM_SENDER_BIT = 0x800
+
 
 class RelayEvents(BaseEventChannel):
     """Acknowledge receiver requests and enqueue their protobuf messages."""
@@ -122,7 +125,12 @@ class RelayConnection(AbstractMrpConnection):
         raise exceptions.NotSupportedError("Relay encryption is negotiated by AirPlay")
 
     async def exchange(
-        self, method: str, path: Optional[str] = None, **kwargs: Any
+        self,
+        method: str,
+        path: Optional[str] = None,
+        *,
+        stage: Optional[str] = None,
+        **kwargs: Any,
     ) -> HttpResponse:
         """Serialize control requests, including feedback and commands."""
         assert self.rtsp
@@ -132,7 +140,31 @@ class RelayConnection(AbstractMrpConnection):
             **kwargs.pop("headers", {}),
         }
         async with self.lock, async_timeout(8):
-            return await self.rtsp.exchange(method, path, headers=headers, **kwargs)
+            try:
+                return await self.rtsp.exchange(method, path, headers=headers, **kwargs)
+            except exceptions.HttpError as ex:
+                if stage is None:
+                    raise
+                message = f"{stage}: {ex}"
+                if stage == _REMOTE_STREAM_SETUP and ex.status_code == 400:
+                    try:
+                        advertised_flags = int(
+                            self.core.service.properties.get("flags", ""), 16
+                        )
+                    except ValueError:
+                        advertised_flags = -1
+                    if advertised_flags >= 0:
+                        bit_state = (
+                            "set"
+                            if advertised_flags & _REPORTED_WIIM_SENDER_BIT
+                            else "clear"
+                        )
+                        message += (
+                            f"; discovered mDNS flags {advertised_flags:#x} "
+                            f"(WiiM Amp sender hint: bit 0x800 {bit_state})"
+                        )
+                    message += "; retry with an active AirPlay sender"
+                raise exceptions.HttpError(message, ex.status_code) from ex
 
     async def connect(self) -> None:
         """Authenticate and subscribe without requesting an audio stream."""
@@ -145,11 +177,13 @@ class RelayConnection(AbstractMrpConnection):
         await self.exchange(
             "POST",
             "/auth-setup",
+            stage="Relay ticket POST /auth-setup",
             headers={"X-Apple-AT": "16"},
             body={"ascm": 1, "tkrd": ["pair", "auth", "uuid"]},
         )
         response = await self.exchange(
             "SETUP",
+            stage="Control-only SETUP",
             body={
                 "isRemoteControlOnly": True,
                 "timingProtocol": "None",
@@ -168,7 +202,8 @@ class RelayConnection(AbstractMrpConnection):
             },
         )
         self.control_setup = True
-        event_port = decode_bplist_from_body(response)["eventPort"]
+        control = decode_bplist_from_body(response)
+        event_port = control.get("eventPort") if isinstance(control, dict) else None
         if (
             not isinstance(event_port, int)
             or isinstance(event_port, bool)
@@ -187,9 +222,13 @@ class RelayConnection(AbstractMrpConnection):
         )
         self.events = cast(RelayEvents, channel)
         self._background(self.consume())
-        await self.exchange("RECORD")
+        if control.get("skipRecord") is True:
+            _LOGGER.debug("Receiver requested skipRecord for AirPlay relay")
+        else:
+            await self.exchange("RECORD")
         response = await self.exchange(
             "SETUP",
+            stage=_REMOTE_STREAM_SETUP,
             body={
                 "streams": [
                     {

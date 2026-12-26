@@ -102,14 +102,18 @@ async def test_event_fragments_acknowledgments_batch_and_stream_filter():
 @pytest.fixture
 def core():
     return Mock(
-        config=Mock(address="192.0.2.10"), service=Mock(port=7000), settings=Settings()
+        config=Mock(address="192.0.2.10"),
+        service=Mock(port=7000, properties={"flags": "0x4"}),
+        settings=Settings(),
     )
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("dedicated", [False, True])
+@pytest.mark.parametrize(
+    "dedicated,skip_record", [(False, False), (True, False), (False, True)]
+)
 async def test_native_sequence_negotiated_stream_and_cleanup(
-    monkeypatch, core, dedicated
+    monkeypatch, core, dedicated, skip_record
 ):
     conn = RelayConnection(core, TRANSIENT_CREDENTIALS)
     http = Mock(remote_ip="192.0.2.10")
@@ -123,13 +127,14 @@ async def test_native_sequence_negotiated_stream_and_cleanup(
     stream = {"type": 130, "streamID": 7}
     if dedicated:
         stream["dataPort"] = 1234
+    control = {"eventPort": 1234}
+    if skip_record:
+        control["skipRecord"] = True
 
     async def exchange(method, path=None, **kwargs):
         requests.append((method, path, kwargs))
         response = (
-            {"streams": [stream]}
-            if "streams" in kwargs.get("body", {})
-            else {"eventPort": 1234}
+            {"streams": [stream]} if "streams" in kwargs.get("body", {}) else control
         )
         return HttpResponse("RTSP", "1.0", 200, "OK", {}, plistlib.dumps(response))
 
@@ -141,14 +146,16 @@ async def test_native_sequence_negotiated_stream_and_cleanup(
         else:
             await conn.connect()
             assert conn.connected and conn.stream_id == events.stream_id == 7
-        assert [(method, path) for method, path, _ in requests] == [
+        expected = [
             ("GET", "/info"),
             ("POST", "/auth-setup"),
             ("SETUP", None),
             ("GET", "/info"),
-            ("RECORD", None),
-            ("SETUP", None),
         ]
+        if not skip_record:
+            expected.append(("RECORD", None))
+        expected.append(("SETUP", None))
+        assert [(method, path) for method, path, _ in requests] == expected
         assert requests[1][2]["headers"] == {"X-Apple-AT": "16"}
         assert requests[1][2]["body"] == {"ascm": 1, "tkrd": ["pair", "auth", "uuid"]}
         assert requests[2][2]["body"]["isRemoteControlOnly"]
@@ -166,6 +173,78 @@ async def test_native_sequence_negotiated_stream_and_cleanup(
     assert not conn.connected
     http.close.assert_called_once()
     events.close.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "stage,request_count,status,flags,expected_hint",
+    [
+        ("Relay ticket POST /auth-setup", 2, 400, "0x4", ""),
+        (
+            "Remote stream SETUP (type=130, controlType=1)",
+            6,
+            400,
+            "0x4",
+            "; discovered mDNS flags 0x4 (WiiM Amp sender hint: bit 0x800 clear)",
+        ),
+        (
+            "Remote stream SETUP (type=130, controlType=1)",
+            6,
+            400,
+            "0x804",
+            "; discovered mDNS flags 0x804 (WiiM Amp sender hint: bit 0x800 set)",
+        ),
+        ("Remote stream SETUP (type=130, controlType=1)", 6, 400, None, ""),
+        ("Remote stream SETUP (type=130, controlType=1)", 6, 400, "bad value", ""),
+        ("Remote stream SETUP (type=130, controlType=1)", 6, 500, "0x4", ""),
+    ],
+)
+async def test_relay_reports_rejected_stage(
+    monkeypatch, core, stage, request_count, status, flags, expected_hint
+):
+    core.service.properties = {"flags": flags} if flags is not None else {}
+    conn = RelayConnection(core, TRANSIENT_CREDENTIALS)
+    http = Mock(remote_ip="192.0.2.10")
+    monkeypatch.setattr(relay, "http_connect", AsyncMock(return_value=http))
+    monkeypatch.setattr(relay, "verify_connection", AsyncMock())
+    events = RelayEvents(bytes(32), bytes(32), conn.queue)
+    events.close = Mock()
+    monkeypatch.setattr(
+        relay, "setup_channel", AsyncMock(return_value=(Mock(), events))
+    )
+
+    rtsp = Mock()
+    response = HttpResponse(
+        "RTSP", "1.0", 200, "OK", {}, plistlib.dumps({"eventPort": 1234})
+    )
+    rtsp.exchange = AsyncMock(
+        side_effect=[
+            *([response] * (request_count - 1)),
+            exceptions.HttpError(f"RTSP {status}", status),
+            response,  # TEARDOWN when the control-only session was established.
+        ]
+    )
+    monkeypatch.setattr(relay, "RtspSession", Mock(return_value=rtsp))
+    try:
+        with pytest.raises(exceptions.HttpError) as error:
+            await conn.connect()
+        expected_message = f"{stage}: RTSP {status}{expected_hint}"
+        if request_count == 6 and status == 400:
+            expected_message += "; retry with an active AirPlay sender"
+        assert str(error.value) == expected_message
+        assert error.value.status_code == status
+        assert rtsp.exchange.await_count == request_count
+        assert not conn.connected
+    finally:
+        conn.close()
+        await conn.close_task
+    http.close.assert_called_once()
+    if request_count == 6:
+        assert rtsp.exchange.await_args.args[0] == "TEARDOWN"
+        events.close.assert_called_once()
+    else:
+        assert rtsp.exchange.await_count == request_count
+        events.close.assert_not_called()
 
 
 @pytest.mark.asyncio
