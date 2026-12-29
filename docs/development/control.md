@@ -54,3 +54,24 @@ await rc.home(action=InputAction.DoubleTap)
 ```
 
 All input actions are specified in {% include api i="const.InputAction" %}.
+
+### Separate button press and release
+
+Check `atv.features.in_state(FeatureState.Available, FeatureName.KeyEvent)` before
+sending key events. A paired Companion connection supports independent events
+for the navigation buttons in `pyatv.const.RemoteButton`.
+
+```python
+import asyncio
+
+from pyatv.const import RemoteButton
+
+try:
+    await atv.remote_control.key_event(RemoteButton.Right, True)
+    await asyncio.sleep(0.5)
+finally:
+    await atv.remote_control.key_event(RemoteButton.Right, False)
+```
+
+The caller controls the elapsed time between events and is responsible for
+releasing the button. Release requires a working connection.

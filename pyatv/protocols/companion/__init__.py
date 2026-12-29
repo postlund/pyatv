@@ -15,6 +15,7 @@ from pyatv.const import (
     PairingRequirement,
     PowerState,
     Protocol,
+    RemoteButton,
     TouchAction,
 )
 from pyatv.core import Core, MutableService, SetupData, UpdatedState, mdns
@@ -114,6 +115,16 @@ MEDIA_CONTROL_MAP = {
     FeatureName.SkipBackward: MediaControlFlags.SkipBackward,
 }
 
+_KEY_EVENT_COMMANDS = {
+    RemoteButton.Up: HidCommand.Up,
+    RemoteButton.Down: HidCommand.Down,
+    RemoteButton.Left: HidCommand.Left,
+    RemoteButton.Right: HidCommand.Right,
+    RemoteButton.Select: HidCommand.Select,
+    RemoteButton.Menu: HidCommand.Menu,
+    RemoteButton.Home: HidCommand.Home,
+}
+
 SUPPORTED_FEATURES = set(
     [
         # App interface
@@ -127,6 +138,7 @@ SUPPORTED_FEATURES = set(
         FeatureName.TurnOn,
         FeatureName.TurnOff,
         # Remote control (navigation, i.e. HID)
+        FeatureName.KeyEvent,
         FeatureName.Up,
         FeatureName.Down,
         FeatureName.Left,
@@ -298,6 +310,10 @@ class CompanionRemoteControl(RemoteControl):
     def __init__(self, api: CompanionAPI) -> None:
         """Initialize a new CompanionRemoteControl."""
         self.api = api
+
+    async def key_event(self, button: RemoteButton, pressed: bool) -> None:
+        """Send a single navigation button event via Companion."""
+        await self.api.hid_command(pressed, _KEY_EVENT_COMMANDS[button])
 
     # pylint: disable=invalid-name
     async def up(self, action: InputAction = InputAction.SingleTap) -> None:

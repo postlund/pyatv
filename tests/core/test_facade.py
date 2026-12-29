@@ -281,6 +281,17 @@ async def test_interface_not_exposed_prior_to_connect(facade_dummy, register_int
     await facade_dummy.connect()
 
 
+async def test_key_event_without_support(facade_dummy, register_interface):
+    register_interface(FeatureName.Play, DummyFeatures(FeatureName.Play), Protocol.MRP)
+    await facade_dummy.connect()
+
+    assert facade_dummy.features.in_state(
+        FeatureState.Unsupported, FeatureName.KeyEvent
+    )
+    with pytest.raises(exceptions.NotSupportedError):
+        await facade_dummy.remote_control.key_event(const.RemoteButton.Right, True)
+
+
 async def test_features_multi_instances(facade_dummy, register_interface):
     register_interface(FeatureName.Play, DummyFeatures(FeatureName.Play), Protocol.DMAP)
     register_interface(
