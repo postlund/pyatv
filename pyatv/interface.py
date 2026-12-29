@@ -71,6 +71,23 @@ class ArtworkInfo(NamedTuple):
     height: int
 
 
+class SubtitleTrack(NamedTuple):
+    """A subtitle option reported for the current media item."""
+
+    identifier: Optional[str]
+    language: Optional[str]
+    name: Optional[str]
+
+
+class SubtitleState(NamedTuple):
+    """Subtitle options and reported selections for the current item."""
+
+    tracks: Tuple[SubtitleTrack, ...]
+    selected: Tuple[SubtitleTrack, ...]
+    can_select: bool
+    can_disable: bool
+
+
 @prettydataclass()
 @dataclass
 class MediaMetadata:
@@ -815,6 +832,15 @@ class Metadata:
 
     async def playing(self) -> Playing:
         """Return what is currently playing."""
+        raise exceptions.NotSupportedError()
+
+    @feature(71, "Subtitles", "Subtitle options for the current media.")
+    async def subtitle_state(self) -> SubtitleState:
+        """Read subtitle options and the selections reported by the player."""
+        raise exceptions.NotSupportedError()
+
+    async def set_subtitle(self, identifier: Optional[str]) -> None:
+        """Select a reported track identifier, or disable subtitles with None."""
         raise exceptions.NotSupportedError()
 
     @property  # type: ignore

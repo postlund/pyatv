@@ -1,6 +1,7 @@
 """Helper code for dealing with protobuf messages."""
 
 import binascii
+from plistlib import FMT_BINARY, UID, dumps
 from typing import List
 from uuid import uuid4
 
@@ -97,7 +98,7 @@ def client_updates_config(
     return message
 
 
-def playback_queue_request(location, width=-1, height=400):
+def playback_queue_request(location, width=-1, height=400, *, include_languages=False):
     """Create a new PLAYBACK_QUEUE_REQUEST."""
     message = create(protobuf.PLAYBACK_QUEUE_REQUEST_MESSAGE)
     request = protobuf.extract_inner(message)
@@ -106,6 +107,8 @@ def playback_queue_request(location, width=-1, height=400):
     request.artworkWidth = width
     request.artworkHeight = height
     request.returnContentItemAssetsInUserCompletion = True
+    if include_languages:
+        request.includeLanguageOptions = True
     return message
 
 
@@ -156,6 +159,30 @@ def command(cmd, **kwargs):
     for key, value in kwargs.items():
         setattr(send_command.options, key, value)
     return message
+
+
+def subtitle_command(cmd, option: protobuf.LanguageOption) -> protobuf.ProtocolMessage:
+    """Wrap an MRP language option in the archive expected by the player."""
+    # Archive structure captured in postlund/pyatv#720.
+    archive = {
+        "$version": 100000,
+        "$archiver": "NSKeyedArchiver",
+        "$top": {"root": UID(1)},
+        "$objects": [
+            "$null",
+            {"data": UID(2), "$class": UID(4)},
+            {"NS.data": option.SerializeToString(), "$class": UID(3)},
+            {
+                "$classname": "NSMutableData",
+                "$classes": ["NSMutableData", "NSData", "NSObject"],
+            },
+            {
+                "$classname": "_MRLanguageOptionProtobuf",
+                "$classes": ["_MRLanguageOptionProtobuf", "PBCodable", "NSObject"],
+            },
+        ],
+    }
+    return command(cmd, languageOption=dumps(archive, fmt=FMT_BINARY))
 
 
 def command_result(identifier, send_error=protobuf.SendError.NoError):
