@@ -18,7 +18,14 @@ from queue import Queue
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union, cast
 
 from pyatv import const, exceptions, interface
-from pyatv.const import FeatureName, FeatureState, InputAction, Protocol, TouchAction
+from pyatv.const import (
+    FeatureName,
+    FeatureState,
+    InputAction,
+    Protocol,
+    RemoteButton,
+    TouchAction,
+)
 from pyatv.core import (
     CoreStateDispatcher,
     OutputDeviceState,
@@ -50,6 +57,11 @@ class FacadeRemoteControl(Relayer, interface.RemoteControl):
     def __init__(self):
         """Initialize a new FacadeRemoteControl instance."""
         super().__init__(interface.RemoteControl, DEFAULT_PRIORITIES)
+
+    @shield.guard
+    async def key_event(self, button: RemoteButton, pressed: bool) -> None:
+        """Press or release a navigation button."""
+        return await self.relay("key_event")(button, pressed)
 
     # pylint: disable=invalid-name
     @shield.guard

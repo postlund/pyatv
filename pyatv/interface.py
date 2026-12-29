@@ -37,6 +37,7 @@ from pyatv.const import (
     OperatingSystem,
     PairingRequirement,
     Protocol,
+    RemoteButton,
     TouchAction,
 )
 from pyatv.settings import Settings
@@ -291,6 +292,14 @@ class PairingHandler(ABC):
 
 class RemoteControl:
     """Base class for API used to control an Apple TV."""
+
+    @feature(69, "KeyEvent", "Send an independent remote button event.")
+    async def key_event(self, button: RemoteButton, pressed: bool) -> None:
+        """Press or release a navigation button.
+
+        Callers must send a release after pressing a button.
+        """
+        raise exceptions.NotSupportedError()
 
     # pylint: disable=invalid-name
     @feature(0, "Up", "Up button on remote.")

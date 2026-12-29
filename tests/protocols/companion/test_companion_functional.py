@@ -14,6 +14,7 @@ from pyatv.const import (
     KeyboardFocusState,
     PowerState,
     Protocol,
+    RemoteButton,
     TouchAction,
 )
 from pyatv.interface import App, FeatureName, FeatureState, UserAccount
@@ -253,6 +254,17 @@ async def test_remote_control_buttons(companion_client, companion_state, button)
 async def test_button_actions(companion_client, companion_state, button, action):
     await getattr(companion_client.remote_control, button)(action=action)
     assert companion_state.latest_button == button
+
+
+@pytest.mark.parametrize("button", list(RemoteButton))
+async def test_key_event(companion_client, companion_state, button):
+    assert companion_client.features.in_state(
+        FeatureState.Available, FeatureName.KeyEvent
+    )
+    await companion_client.remote_control.key_event(button, True)
+    assert companion_state.latest_button is None
+    await companion_client.remote_control.key_event(button, False)
+    assert companion_state.latest_button == button.value
 
 
 async def test_remote_control_skip_forward_backward(companion_client, companion_state):

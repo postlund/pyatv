@@ -197,6 +197,18 @@ class DeviceModel(Enum):
     """Device model is first generation Apple TV."""
 
 
+class RemoteButton(Enum):
+    """Navigation buttons with independent press and release events."""
+
+    Up = "up"
+    Down = "down"
+    Left = "left"
+    Right = "right"
+    Select = "select"
+    Menu = "menu"
+    Home = "home"
+
+
 class InputAction(Enum):
     """Type of input when pressing a button."""
 
@@ -455,6 +467,9 @@ class FeatureName(Enum):
 
     ControlCenter = 68
     """Open the Control Center."""
+
+    KeyEvent = 69
+    """Send independent remote button press and release events."""
 
 
 class TouchAction(Enum):
