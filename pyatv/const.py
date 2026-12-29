@@ -456,6 +456,9 @@ class FeatureName(Enum):
     ControlCenter = 68
     """Open the Control Center."""
 
+    Subtitles = 71
+    """Read subtitle options for the current media."""
+
 
 class TouchAction(Enum):
     """Touch action constants."""

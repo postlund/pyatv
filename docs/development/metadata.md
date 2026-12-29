@@ -113,3 +113,21 @@ print("Identifier:", app.identifier)
 ```
 
 It conforms to the  {% include api i="interface.App" %} interface.
+
+## Subtitles
+
+Check `FeatureName.Subtitles` for current availability before reading
+`await atv.metadata.subtitle_state()`. It returns subtitle tracks and any
+selections reported by the current player. An empty `selected` tuple means the
+player reported no selection. Some players omit selection information.
+
+Select an explicit track with `await atv.metadata.set_subtitle(track.identifier)`
+when `state.can_select` is true and the track has an identifier. Use
+`await atv.metadata.set_subtitle(None)` when `state.can_disable` is true to
+request that subtitles be turned off. A successful command means the player
+accepted the request. Read the state again to get the reported selection.
+Track identifiers apply to the current item and may change with the item or app.
+
+This API uses MRP and depends on the active app advertising language options and
+the relevant commands. Options without an identifier may appear in the read
+result. Explicit selection of those options is unavailable.

@@ -246,6 +246,16 @@ class FacadeMetadata(Relayer, interface.Metadata):
         """Return what is currently playing."""
         return await self.relay("playing")()
 
+    @shield.guard
+    async def subtitle_state(self) -> interface.SubtitleState:
+        """Read subtitle options for the current item."""
+        return await self.relay("subtitle_state")()
+
+    @shield.guard
+    async def set_subtitle(self, identifier: Optional[str]) -> None:
+        """Select an explicit subtitle track or disable subtitles."""
+        await self.relay("set_subtitle")(identifier)
+
     @property  # type: ignore
     @shield.guard
     def app(self) -> Optional[interface.App]:

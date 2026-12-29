@@ -57,6 +57,8 @@ from pyatv.interface import (
     Power,
     PushUpdater,
     RemoteControl,
+    SubtitleState,
+    SubtitleTrack,
 )
 from pyatv.protocols.mrp import messages, protobuf
 from pyatv.protocols.mrp.connection import AbstractMrpConnection, MrpConnection
@@ -73,6 +75,7 @@ from pyatv.support.url import is_url
 _LOGGER = logging.getLogger(__name__)
 
 _DEFAULT_SKIP_TIME = 15
+_SUBTITLE_LANGUAGE_OPTION = 1
 
 # Source: https://github.com/Daij-Djan/DDHidLib/blob/master/usb_hid_usages.txt
 _KEY_LOOKUP = {
@@ -613,6 +616,123 @@ class MrpMetadata(Metadata):
         """Return what is currently playing."""
         return build_playing_instance(self.psm.playing)
 
+    async def _subtitle_item(self, playing: PlayerState) -> protobuf.ContentItem:
+        identifier = playing.item_identifier
+        if not identifier or not playing.metadata_field("languageOptionsAvailable"):
+            raise exceptions.NotSupportedError("no language options for current item")
+
+        response = await self.protocol.send_and_receive(
+            messages.playback_queue_request(
+                playing.location, width=0, height=-1, include_languages=True
+            )
+        )
+        if self.psm.playing is not playing or playing.item_identifier != identifier:
+            raise exceptions.InvalidStateError("the current media item changed")
+        if response.type != protobuf.SET_STATE_MESSAGE or response.errorCode:
+            raise exceptions.ProtocolError("language options request failed")
+        queue = protobuf.extract_inner(response).playbackQueue
+        for item in queue.contentItems:
+            if item.identifier == identifier:
+                return item
+        raise exceptions.ProtocolError("current item is missing from language options")
+
+    @staticmethod
+    def _subtitle_groups(
+        item: protobuf.ContentItem,
+    ) -> List[protobuf.LanguageOptionGroup]:
+        return [
+            group
+            for group in item.availableLanguageOptions
+            if any(
+                option.type == _SUBTITLE_LANGUAGE_OPTION
+                for option in group.languageOptions
+            )
+        ]
+
+    @staticmethod
+    def _subtitle_track(option: protobuf.LanguageOption) -> SubtitleTrack:
+        return SubtitleTrack(
+            option.identifier or None,
+            option.languageTag or None,
+            option.displayName or None,
+        )
+
+    @staticmethod
+    def _language_command_enabled(playing: PlayerState, command: int) -> bool:
+        info = playing.command_info(command)
+        return bool(info and info.enabled)
+
+    async def subtitle_state(self) -> SubtitleState:
+        """Read subtitle options and the selections reported by the player."""
+        playing = self.psm.playing
+        item = await self._subtitle_item(playing)
+        groups = self._subtitle_groups(item)
+        tracks = tuple(
+            self._subtitle_track(option)
+            for group in groups
+            for option in group.languageOptions
+            if option.type == _SUBTITLE_LANGUAGE_OPTION
+        )
+        return SubtitleState(
+            tracks=tracks,
+            selected=tuple(
+                self._subtitle_track(option)
+                for option in item.currentLanguageOptions
+                if option.type == _SUBTITLE_LANGUAGE_OPTION
+            ),
+            can_select=any(track.identifier for track in tracks)
+            and self._language_command_enabled(
+                playing, CommandInfo_pb2.EnableLanguageOption
+            ),
+            can_disable=len(groups) == 1
+            and groups[0].allowEmptySelection
+            and self._language_command_enabled(
+                playing, CommandInfo_pb2.DisableLanguageOption
+            ),
+        )
+
+    async def set_subtitle(self, identifier: Optional[str]) -> None:
+        """Select an explicit subtitle track or disable subtitles."""
+        playing = self.psm.playing
+        item = await self._subtitle_item(playing)
+        groups = self._subtitle_groups(item)
+        option = protobuf.LanguageOption(type=_SUBTITLE_LANGUAGE_OPTION)
+        if identifier is None:
+            command = CommandInfo_pb2.DisableLanguageOption
+            if len(groups) != 1 or not groups[0].allowEmptySelection:
+                raise exceptions.NotSupportedError("subtitles cannot be disabled")
+        else:
+            command = CommandInfo_pb2.EnableLanguageOption
+            matches = [
+                candidate
+                for group in groups
+                for candidate in group.languageOptions
+                if candidate.type == _SUBTITLE_LANGUAGE_OPTION
+                and candidate.identifier
+                and candidate.identifier == identifier
+            ]
+            if len(matches) != 1:
+                raise exceptions.InvalidStateError(
+                    "subtitle track is no longer available"
+                )
+            option.identifier = identifier
+            if matches[0].languageTag:
+                option.languageTag = matches[0].languageTag
+
+        if not self._language_command_enabled(playing, command):
+            raise exceptions.NotSupportedError("subtitle command is not available")
+        response = await self.protocol.send_and_receive(
+            messages.subtitle_command(command, option)
+        )
+        if response.type != protobuf.SEND_COMMAND_RESULT_MESSAGE or response.errorCode:
+            raise exceptions.CommandError("subtitle command failed")
+        result = protobuf.extract_inner(response)
+        if (
+            result.sendError != protobuf.SendError.NoError
+            or result.handlerReturnStatus != protobuf.HandlerReturnStatus.Success
+        ):
+            raise exceptions.CommandError("subtitle command failed")
+
     @property
     def app(self) -> Optional[App]:
         """Return information about running app."""
@@ -969,6 +1089,17 @@ class MrpFeatures(Features):
                 return FeatureInfo(state=FeatureState.Available)
             return FeatureInfo(state=FeatureState.Unavailable)
 
+        if feature_name == FeatureName.Subtitles:
+            playing = self.psm.playing
+            return FeatureInfo(
+                state=(
+                    FeatureState.Available
+                    if playing.item_identifier
+                    and playing.metadata_field("languageOptionsAvailable")
+                    else FeatureState.Unavailable
+                )
+            )
+
         field_name = _FIELD_FEATURES.get(feature_name)
         if field_name:
             available = self.psm.playing.metadata_field(field_name) is not None
@@ -1152,6 +1283,7 @@ def create_with_connection(  # pylint: disable=too-many-locals
     features = set(
         [
             FeatureName.Artwork,
+            FeatureName.Subtitles,
             FeatureName.VolumeDown,
             FeatureName.VolumeUp,
             FeatureName.SetVolume,
